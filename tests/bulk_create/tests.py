@@ -1,4 +1,5 @@
 from operator import attrgetter
+from unittest.mock import patch
 
 from django.db import IntegrityError, NotSupportedError, connection
 from django.db.models import FileField, Value
@@ -213,6 +214,65 @@ class BulkCreateTests(TestCase):
         TwoFields.objects.all().delete()
         with self.assertNumQueries(1):
             TwoFields.objects.bulk_create(objs, len(objs))
+
+    @skipUnlessDBFeature('has_bulk_insert')
+    def test_explicit_batch_size_respects_backend_limit(self):
+        objs = [TwoFields(f1=i, f2=i) for i in range(5)]
+        with patch.object(connection.ops, 'bulk_batch_size', return_value=2):
+            with self.assertNumQueries(3):
+                TwoFields.objects.bulk_create(objs, batch_size=10)
+        self.assertEqual(
+            list(TwoFields.objects.order_by('f1').values_list('f1', 'f2')),
+            [(i, i) for i in range(5)],
+        )
+
+    @skipUnlessDBFeature('has_bulk_insert')
+    def test_explicit_batch_size_respects_sqlite_backend_limit(self):
+        if connection.vendor != 'sqlite':
+            self.skipTest('SQLite-specific bulk batch size')
+        objs = [Restaurant(name='restaurant %s' % i) for i in range(501)]
+        with self.assertNumQueries(2):
+            Restaurant.objects.bulk_create(objs, batch_size=501)
+        self.assertEqual(Restaurant.objects.count(), 501)
+
+        TwoFields.objects.all().delete()
+        generated_objs = [TwoFields(f1=i, f2=i + 1) for i in range(500)]
+        with self.assertNumQueries(2):
+            TwoFields.objects.bulk_create(generated_objs, batch_size=500)
+        generated_rows = list(
+            TwoFields.objects.order_by('f1').values_list('id', 'f1', 'f2')
+        )
+        self.assertEqual(len(generated_rows), 500)
+        self.assertTrue(all(pk is not None for pk, f1, f2 in generated_rows))
+        self.assertEqual(
+            [(f1, f2) for pk, f1, f2 in generated_rows],
+            [(i, i + 1) for i in range(500)],
+        )
+
+        TwoFields.objects.all().delete()
+        generated_objs = [TwoFields(f1=i, f2=i + 1) for i in range(500)]
+        explicit_objs = [
+            TwoFields(id=10001 + i, f1=1000 + i, f2=1001 + i)
+            for i in range(334)
+        ]
+        with self.assertNumQueries(4):
+            TwoFields.objects.bulk_create(generated_objs + explicit_objs, batch_size=501)
+        generated_rows = list(
+            TwoFields.objects.filter(f1__lt=500).order_by('f1').values_list('id', 'f1', 'f2')
+        )
+        explicit_rows = list(
+            TwoFields.objects.filter(f1__gte=1000).order_by('id').values_list('id', 'f1', 'f2')
+        )
+        self.assertEqual(len(generated_rows), 500)
+        self.assertTrue(all(pk is not None for pk, f1, f2 in generated_rows))
+        self.assertEqual(
+            [(f1, f2) for pk, f1, f2 in generated_rows],
+            [(i, i + 1) for i in range(500)],
+        )
+        self.assertEqual(
+            explicit_rows,
+            [(10001 + i, 1000 + i, 1001 + i) for i in range(334)],
+        )
 
     @skipUnlessDBFeature('has_bulk_insert')
     def test_bulk_insert_expressions(self):
