@@ -819,6 +819,18 @@ class ChangeListTests(TestCase):
         pks = m._get_edited_object_pks(request, prefix='form')
         self.assertEqual(sorted(pks), sorted([str(a.pk), str(b.pk), str(c.pk)]))
 
+    def test_get_edited_object_ids_with_regex_prefix(self):
+        a = Swallow.objects.create(origin='Swallow A', load=4, speed=1)
+        b = Swallow.objects.create(origin='Swallow B', load=2, speed=2)
+        data = {
+            'formX-0-uuid': str(b.pk),
+            'form.+-1-uuid': str(a.pk),
+        }
+        request = self.factory.post('/', data=data)
+        m = SwallowAdmin(Swallow, custom_site)
+        pks = m._get_edited_object_pks(request, prefix='form.+')
+        self.assertEqual(pks, [str(a.pk)])
+
     def test_get_list_editable_queryset(self):
         a = Swallow.objects.create(origin='Swallow A', load=4, speed=1)
         Swallow.objects.create(origin='Swallow B', load=2, speed=2)
