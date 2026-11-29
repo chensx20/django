@@ -2245,6 +2245,27 @@ class SchemaTests(TransactionTestCase):
             AuthorWithIndexedNameAndBirthday._meta.indexes = []
             editor.remove_index(AuthorWithIndexedNameAndBirthday, index)
 
+    @skipUnlessDBFeature('allows_multiple_constraints_on_same_fields')
+    def test_remove_index_together_with_matching_unique_together(self):
+        model = AuthorWithUniqueNameAndBirthday
+        model._meta.index_together = [['name', 'birthday']]
+        try:
+            with connection.schema_editor() as editor:
+                editor.create_model(model)
+            with connection.schema_editor() as editor:
+                editor.alter_index_together(model, model._meta.index_together, [])
+            constraints = self.get_constraints(model._meta.db_table)
+            matching_constraints = [
+                details for details in constraints.values()
+                if details['columns'] == ['name', 'birthday']
+            ]
+            self.assertEqual(len(matching_constraints), 1)
+            self.assertTrue(matching_constraints[0]['unique'])
+        finally:
+            model._meta.index_together = []
+            with connection.schema_editor() as editor:
+                editor.delete_model(model)
+
     @isolate_apps('schema')
     def test_db_table(self):
         """
