@@ -1,3 +1,5 @@
+import copy
+
 from django.forms import ChoiceField, Field, Form, Select
 from django.test import SimpleTestCase
 
@@ -34,6 +36,14 @@ class BasicFieldsTests(SimpleTestCase):
         f.fields['field2'].choices = [('2', '2')]
         self.assertEqual(f.fields['field1'].widget.choices, [('1', '1')])
         self.assertEqual(f.fields['field2'].widget.choices, [('2', '2')])
+
+    def test_field_deepcopies_error_messages(self):
+        field = Field(error_messages={'required': 'Custom required message.'})
+        copied_field = copy.deepcopy(field)
+
+        self.assertIsNot(copied_field.error_messages, field.error_messages)
+        copied_field.error_messages['required'] = 'Copied message.'
+        self.assertEqual(field.error_messages['required'], 'Custom required message.')
 
 
 class DisabledFieldTests(SimpleTestCase):
