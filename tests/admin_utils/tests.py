@@ -3,12 +3,15 @@ from decimal import Decimal
 
 from django import forms
 from django.conf import settings
-from django.contrib.admin import helpers
+from django.contrib.admin import AdminSite, helpers
+from django.contrib.admin.helpers import AdminReadonlyField
+from django.contrib.admin.options import ModelAdmin
 from django.contrib.admin.utils import (
     NestedObjects, display_for_field, display_for_value, flatten,
     flatten_fieldsets, label_for_field, lookup_field, quote,
 )
 from django.db import DEFAULT_DB_ALIAS, models
+from django.forms.fields import InvalidJSONInput, JSONString
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils.formats import localize
 from django.utils.safestring import mark_safe
@@ -175,6 +178,92 @@ class UtilsTests(SimpleTestCase):
 
         display_value = display_for_field(None, models.FloatField(), self.empty_value)
         self.assertEqual(display_value, self.empty_value)
+
+    def test_jsonfield_display_for_field(self):
+        field = models.JSONField()
+        tests = (
+            ({'key': True, 'nested': None}, '{"key": true, "nested": null}'),
+            ([1, 'value'], '[1, "value"]'),
+            ({}, '{}'),
+            ([], '[]'),
+            (False, 'false'),
+            (True, 'true'),
+            (0, '0'),
+            ('value', '"value"'),
+            ('', '""'),
+            ('{"key": true}', '"{\\"key\\": true}"'),
+            (JSONString('value'), '"value"'),
+            (InvalidJSONInput('{invalid'), '{invalid'),
+        )
+        for value, expected in tests:
+            with self.subTest(value=value):
+                self.assertEqual(display_for_field(value, field, self.empty_value), expected)
+
+    def test_jsonfield_display_for_field_encoder(self):
+        from django.core.serializers.json import DjangoJSONEncoder
+
+        field = models.JSONField(encoder=DjangoJSONEncoder)
+        self.assertEqual(
+            display_for_field(datetime(2020, 1, 1), field, self.empty_value),
+            '"2020-01-01T00:00:00"',
+        )
+
+    def test_jsonfield_display_for_field_type_error(self):
+        class Unsupported:
+            def __str__(self):
+                return 'unsupported'
+
+        self.assertEqual(
+            display_for_field(Unsupported(), models.JSONField(), self.empty_value),
+            'unsupported',
+        )
+
+    def test_jsonfield_display_for_field_null(self):
+        self.assertEqual(
+            display_for_field(None, models.JSONField(), self.empty_value),
+            self.empty_value,
+        )
+
+    def test_jsonfield_display_for_field_choices(self):
+        field = models.JSONField(choices=[('value', 'Choice')])
+        self.assertEqual(display_for_field('value', field, self.empty_value), 'Choice')
+        field = models.JSONField(choices=[])
+        self.assertEqual(display_for_field('value', field, self.empty_value), '"value"')
+
+    def test_jsonfield_display_for_field_subclass(self):
+        class CustomJSONField(models.JSONField):
+            pass
+
+        self.assertEqual(
+            display_for_field({'value': 1}, CustomJSONField(), self.empty_value),
+            '{"value": 1}',
+        )
+
+    def test_jsonfield_display_for_field_circular_reference(self):
+        value = []
+        value.append(value)
+        with self.assertRaises(ValueError):
+            display_for_field(value, models.JSONField(), self.empty_value)
+
+    def test_jsonfield_readonly_contents_escapes_html(self):
+        class ReadonlyJSONModel(models.Model):
+            value = models.JSONField()
+
+            class Meta:
+                app_label = 'admin_utils'
+
+        class ReadonlyJSONModelAdmin(ModelAdmin):
+            readonly_fields = ('value',)
+
+        obj = ReadonlyJSONModel(value={'html': '<script>alert("x")</script>'})
+        form_class = forms.modelform_factory(ReadonlyJSONModel, fields=())
+        form = form_class(instance=obj)
+        model_admin = ReadonlyJSONModelAdmin(ReadonlyJSONModel, AdminSite())
+        field = AdminReadonlyField(form, 'value', True, model_admin)
+        self.assertEqual(
+            field.contents(),
+            '{&quot;html&quot;: &quot;&lt;script&gt;alert(\\&quot;x\\&quot;)&lt;/script&gt;&quot;}',
+        )
 
     def test_number_formats_display_for_field(self):
         display_value = display_for_field(12345.6789, models.FloatField(), self.empty_value)
