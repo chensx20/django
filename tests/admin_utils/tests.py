@@ -186,6 +186,15 @@ class UtilsTests(SimpleTestCase):
         display_value = display_for_field(12345, models.IntegerField(), self.empty_value)
         self.assertEqual(display_value, '12345')
 
+    def test_jsonfield_display_for_field(self):
+        field = models.JSONField()
+        display_value = display_for_field({'foo': 'bar'}, field, self.empty_value)
+        self.assertEqual(display_value, '{"foo": "bar"}')
+
+        invalid_input = forms.fields.InvalidJSONInput('{invalid}')
+        display_value = display_for_field(invalid_input, field, self.empty_value)
+        self.assertIs(display_value, invalid_input)
+
     @override_settings(USE_L10N=True, USE_THOUSAND_SEPARATOR=True)
     def test_number_formats_with_thousand_separator_display_for_field(self):
         display_value = display_for_field(12345.6789, models.FloatField(), self.empty_value)
