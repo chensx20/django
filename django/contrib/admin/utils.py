@@ -388,6 +388,13 @@ def display_for_field(value, field, empty_value_display):
         return _boolean_icon(value)
     elif value is None:
         return empty_value_display
+    elif isinstance(field, models.JSONField):
+        from django.forms import JSONField
+
+        try:
+            return JSONField(encoder=field.encoder).prepare_value(value)
+        except TypeError:
+            return display_for_value(value, empty_value_display)
     elif isinstance(field, models.DateTimeField):
         return formats.localize(timezone.template_localtime(value))
     elif isinstance(field, (models.DateField, models.TimeField)):
