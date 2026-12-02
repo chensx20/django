@@ -7,7 +7,7 @@ from django.forms.widgets import CheckboxSelectMultiple
 from django.template import Context, Template
 from django.test import TestCase
 
-from .models import Article, Author, Book, Category, Writer
+from .models import Article, Author, Book, Category, RequiredNullableCategory, Writer
 
 
 class ModelChoiceFieldTests(TestCase):
@@ -138,6 +138,30 @@ class ModelChoiceFieldTests(TestCase):
         f = forms.ModelChoiceField(Category.objects.all(), empty_label='--------')
         Category.objects.all().delete()
         self.assertIs(bool(f.choices), True)
+
+    def test_required_nullable_foreign_key_radio_select(self):
+        class CategoryForm(forms.ModelForm):
+            class Meta:
+                model = RequiredNullableCategory
+                fields = ['category']
+                widgets = {'category': forms.RadioSelect}
+
+        form = CategoryForm()
+        self.assertIs(form.fields['category'].required, True)
+        self.assertEqual(
+            [str(widget.data['value']) for widget in form['category'].subwidgets],
+            [str(self.c1.pk), str(self.c2.pk), str(self.c3.pk)],
+        )
+        self.assertIsNone(form.fields['category'].empty_label)
+
+        self.assertFalse(CategoryForm(data={'category': ''}).is_valid())
+
+        instance = RequiredNullableCategory.objects.create(category=self.c2)
+        existing_form = CategoryForm(instance=instance)
+        self.assertEqual(
+            [widget.data['selected'] for widget in existing_form['category'].subwidgets],
+            [False, True, False],
+        )
 
     def test_deepcopies_widget(self):
         class ModelChoiceForm(forms.Form):
