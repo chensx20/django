@@ -28,6 +28,10 @@ class Category(models.Model):
         return self.__str__()
 
 
+class RequiredNullableCategory(models.Model):
+    category = models.ForeignKey(Category, models.CASCADE, null=True, blank=False)
+
+
 class Writer(models.Model):
     name = models.CharField(max_length=50, help_text='Use both first and last names.')
 

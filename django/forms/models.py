@@ -13,7 +13,7 @@ from django.forms.forms import BaseForm, DeclarativeFieldsMetaclass
 from django.forms.formsets import BaseFormSet, formset_factory
 from django.forms.utils import ErrorList
 from django.forms.widgets import (
-    HiddenInput, MultipleHiddenInput, SelectMultiple,
+    HiddenInput, MultipleHiddenInput, RadioSelect, SelectMultiple,
 )
 from django.utils.text import capfirst, get_text_list
 from django.utils.translation import gettext, gettext_lazy as _
@@ -102,6 +102,11 @@ def apply_limit_choices_to_to_formfield(formfield):
             formfield.queryset = formfield.queryset.complex_filter(limit_choices_to)
 
 
+def apply_empty_label_to_formfield(formfield, model_field):
+    if isinstance(formfield, ModelChoiceField) and isinstance(formfield.widget, RadioSelect) and not model_field.blank:
+        formfield.empty_label = None
+
+
 def fields_for_model(model, fields=None, exclude=None, widgets=None,
                      formfield_callback=None, localized_fields=None,
                      labels=None, help_texts=None, error_messages=None,
@@ -180,6 +185,7 @@ def fields_for_model(model, fields=None, exclude=None, widgets=None,
         if formfield:
             if apply_limit_choices_to:
                 apply_limit_choices_to_to_formfield(formfield)
+            apply_empty_label_to_formfield(formfield, f)
             field_dict[f.name] = formfield
         else:
             ignored.append(f.name)
