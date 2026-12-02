@@ -273,10 +273,19 @@ class ModelFormBaseTest(TestCase):
             Award, fields='__all__', formfield_callback=formfield_callback,
         )
 
-        Character.objects.create(username='user', last_action=datetime.datetime.today())
+        character = Character.objects.create(username='user', last_action=datetime.datetime.today())
         form = AwardForm()
         self.assertIs(form.fields['character'].required, True)
         self.assertNotIn('checked', str(form['character']))
+
+        award = Award.objects.create(name='Best tester', character=character)
+        existing_form = AwardForm(instance=award)
+        rendered_radios = str(existing_form['character'])
+        self.assertRegex(
+            rendered_radios,
+            r'<input[^>]*value="%s"[^>]*checked' % character.pk,
+        )
+        self.assertEqual(rendered_radios.count(' checked'), 1)
 
         submitted_form = AwardForm(data={'name': 'Best tester', 'character': ''})
         self.assertIs(submitted_form.is_valid(), False)
