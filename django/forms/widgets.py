@@ -140,7 +140,7 @@ class Media:
         except CyclicDependencyError:
             warnings.warn(
                 'Detected duplicate Media files in an opposite order: {}'.format(
-                    ', '.join(repr(l) for l in lists)
+                    ', '.join(repr(list_) for list_ in lists)
                 ), MediaOrderConflictWarning,
             )
             return list(all_items)
@@ -758,6 +758,11 @@ class RadioSelect(ChoiceWidget):
     input_type = 'radio'
     template_name = 'django/forms/widgets/radio.html'
     option_template_name = 'django/forms/widgets/radio_option.html'
+
+    def format_value(self, value):
+        if self.is_required and value in (None, '', [None], ['']):
+            return []
+        return super().format_value(value)
 
 
 class CheckboxSelectMultiple(ChoiceWidget):

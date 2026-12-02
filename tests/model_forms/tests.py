@@ -31,7 +31,7 @@ from .models import (
 )
 
 if test_images:
-    from .models import ImageFile, OptionalImageFile, NoExtensionImageFile
+    from .models import ImageFile, NoExtensionImageFile, OptionalImageFile
 
     class ImageFileForm(forms.ModelForm):
         class Meta:
@@ -258,6 +258,29 @@ class ModelFormBaseTest(TestCase):
         self.assertTrue(form.is_valid())
         award = form.save()
         self.assertIsNone(award.character)
+
+    def test_required_radio_select_does_not_select_empty_choice(self):
+        """
+        A required ModelForm RadioSelect leaves all choices unselected when
+        the model instance has no value.
+        """
+        def formfield_callback(db_field, **kwargs):
+            if db_field.name == 'character':
+                kwargs['widget'] = forms.RadioSelect
+            return db_field.formfield(**kwargs)
+
+        AwardForm = modelform_factory(
+            Award, fields='__all__', formfield_callback=formfield_callback,
+        )
+
+        Character.objects.create(username='user', last_action=datetime.datetime.today())
+        form = AwardForm()
+        self.assertIs(form.fields['character'].required, True)
+        self.assertNotIn('checked', str(form['character']))
+
+        submitted_form = AwardForm(data={'name': 'Best tester', 'character': ''})
+        self.assertIs(submitted_form.is_valid(), False)
+        self.assertEqual(submitted_form.errors['character'], ['This field is required.'])
 
     def test_save_blank_false_with_required_false(self):
         """
@@ -1184,7 +1207,8 @@ class ModelFormBasicTests(TestCase):
         )
         self.assertHTMLEqual(
             str(f.as_ul()),
-            """<li><label for="id_name">Name:</label> <input id="id_name" type="text" name="name" maxlength="20" required></li>
+            """<li><label for="id_name">Name:</label> <input id="id_name" type="text" name="name"
+maxlength="20" required></li>
 <li><label for="id_slug">Slug:</label> <input id="id_slug" type="text" name="slug" maxlength="20" required></li>
 <li><label for="id_url">The URL:</label> <input id="id_url" type="text" name="url" maxlength="40" required></li>"""
         )
@@ -1212,7 +1236,8 @@ class ModelFormBasicTests(TestCase):
             })
         self.assertHTMLEqual(
             f.as_ul(),
-            '''<li>Headline: <input type="text" name="headline" value="Your headline here" maxlength="50" required></li>
+            '''<li>Headline: <input type="text" name="headline" value="Your headline here"
+maxlength="50" required></li>
 <li>Slug: <input type="text" name="slug" maxlength="50" required></li>
 <li>Pub date: <input type="text" name="pub_date" required></li>
 <li>Writer: <select name="writer" required>
@@ -2493,7 +2518,8 @@ class OtherModelFormTests(TestCase):
         self.maxDiff = 1024
         self.assertHTMLEqual(
             form.as_p(),
-            """<p><label for="id_name">Name:</label> <input id="id_name" type="text" name="name" maxlength="50" required></p>
+            """<p><label for="id_name">Name:</label> <input id="id_name" type="text" name="name"
+        maxlength="50" required></p>
         <p><label for="id_colours">Colours:</label>
         <select multiple name="colours" id="id_colours" required>
         <option value="%(blue_pk)s">Blue</option>
